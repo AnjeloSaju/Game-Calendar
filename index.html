@@ -1,0 +1,2025 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🏐 Volleyball Calendar</title>
+
+<style>
+
+:root{
+  font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  color:#172033;
+  background:#f5f7fb;
+  --pcols:5
+}
+
+*{
+  box-sizing:border-box
+}
+
+body{
+  margin:0
+}
+
+.wrap{
+  max-width:1000px;
+  margin:auto;
+  padding:20px 14px
+}
+
+h1{
+  margin:0
+}
+
+.muted{
+  color:#667085
+}
+
+.card{
+  background:#fff;
+  border-radius:18px;
+  padding:16px;
+  margin:12px 0;
+  box-shadow:0 2px 14px #0001
+}
+
+.toolbar{
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap;
+  align-items:center
+}
+
+select,
+input,
+button{
+  font:inherit;
+  padding:10px 12px;
+  border-radius:10px;
+  border:1px solid #d0d5dd
+}
+
+button{
+  border:0;
+  background:#172033;
+  color:#fff;
+  cursor:pointer
+}
+
+button:disabled{
+  cursor:not-allowed;
+  opacity:.65
+}
+
+.copy{
+  background:#475467
+}
+
+.ok{
+  background:#067647
+}
+
+.danger{
+  background:#b42318
+}
+
+
+/* Calendar */
+
+.grid{
+  display:grid;
+  grid-template-columns:
+    125px
+    repeat(var(--pcols,5),minmax(82px,1fr))
+    70px;
+  gap:6px;
+  align-items:center
+}
+
+.head{
+  font-size:12px;
+  color:#667085;
+  text-align:center
+}
+
+.day{
+  margin-top:6px
+}
+
+.date{
+  font-weight:700
+}
+
+.date small{
+  display:block;
+  color:#667085;
+  font-weight:400
+}
+
+.cell{
+  text-align:center
+}
+
+.vote{
+  width:100%;
+  font-size:12px;
+  transition:.15s
+}
+
+
+/* Green = Available */
+
+.yes{
+  background:#d1fadf;
+  color:#067647
+}
+
+
+/* Red = Unavailable */
+
+.no{
+  background:#fee4e2;
+  color:#b42318
+}
+
+
+/* Grey = Not voted */
+
+.unset{
+  background:#eef2f6;
+  color:#475467
+}
+
+.count{
+  text-align:center;
+  font-weight:800
+}
+
+
+/* Status */
+
+.status{
+  padding:10px 12px;
+  border-radius:10px;
+  background:#eef2f6;
+  margin-top:10px
+}
+
+.hidden{
+  display:none
+}
+
+
+/* Admin */
+
+.plist{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:10px 0
+}
+
+.ptag{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  background:#eef2f6;
+  border-radius:999px;
+  padding:6px 6px 6px 12px;
+  font-size:13px
+}
+
+.ptag button{
+  padding:2px 8px;
+  border-radius:999px;
+  font-size:12px;
+  background:#b42318
+}
+
+.admin-badge{
+  font-size:12px;
+  padding:4px 10px;
+  border-radius:999px;
+  background:#d1fadf;
+  color:#067647;
+  font-weight:700
+}
+
+
+/* Past dates */
+
+.past{
+  opacity:.65;
+  background:#f8f9fb;
+  border-radius:12px;
+  padding:6px 4px
+}
+
+.past-label{
+  display:block;
+  font-size:10px;
+  color:#667085;
+  font-weight:500;
+  margin-top:2px
+}
+
+
+/* Blacked out dates */
+
+.blackout{
+  background:#fff1f0;
+  border-radius:12px;
+  padding:6px 4px
+}
+
+.blackout .date{
+  color:#b42318
+}
+
+.blackout-label{
+  display:block;
+  font-size:10px;
+  color:#b42318;
+  font-weight:700;
+  margin-top:2px
+}
+
+.blackout-btn{
+  background:#b42318;
+  font-size:10px;
+  padding:7px 5px
+}
+
+.open-btn{
+  background:#067647;
+  font-size:10px;
+  padding:7px 5px
+}
+
+
+@media(max-width:700px){
+
+  .wrap{
+    padding:14px 8px
+  }
+
+  .grid{
+    grid-template-columns:
+      88px
+      repeat(var(--pcols,5),minmax(58px,1fr))
+      48px
+  }
+
+  .vote{
+    font-size:10px;
+    padding:8px 2px
+  }
+
+  .date{
+    font-size:12px
+  }
+
+  .head{
+    font-size:10px
+  }
+
+  .blackout-btn,
+  .open-btn{
+    font-size:8px;
+    padding:6px 2px
+  }
+
+}
+
+</style>
+</head>
+
+
+<body>
+
+<div class="wrap">
+
+<h1>🏐 Volleyball Calendar</h1>
+
+<p class="muted" id="subtitle">
+  One shared calendar • live votes
+</p>
+
+
+<!-- PLAYER SELECTION -->
+
+<div class="card">
+
+  <div class="toolbar">
+
+    <label>
+      <b>Who are you?</b>
+    </label>
+
+    <select id="player">
+
+      <option value="">
+        Select your name
+      </option>
+
+    </select>
+
+    <button
+      id="saveNameBtn"
+      onclick="savePlayer()">
+
+      Save
+
+    </button>
+
+    <button
+      id="changeNameBtn"
+      class="copy hidden"
+      onclick="changeName()">
+
+      Not you? Change
+
+    </button>
+
+    <button
+      class="copy"
+      onclick="copyLink()">
+
+      Copy link
+
+    </button>
+
+    <button
+      id="adminBtn"
+      class="copy"
+      onclick="adminLogin()">
+
+      Admin
+
+    </button>
+
+  </div>
+
+
+  <div
+    id="status"
+    class="status">
+
+    Connecting…
+
+  </div>
+
+</div>
+
+
+
+<!-- ADMIN PANEL -->
+
+<div
+  class="card"
+  id="manage"
+  style="display:none">
+
+  <div class="toolbar">
+
+    <label>
+      <b>Manage players</b>
+    </label>
+
+    <span class="admin-badge">
+      Admin mode
+    </span>
+
+  </div>
+
+
+  <p
+    class="muted"
+    style="font-size:13px">
+
+    Only the admin can add, remove,
+    reorder players, or black out dates.
+
+  </p>
+
+
+  <div
+    class="plist"
+    id="plist">
+  </div>
+
+
+  <div class="toolbar">
+
+    <input
+      id="newplayer"
+      placeholder="New player name"
+      style="flex:1"
+      onkeydown="if(event.key==='Enter')addPlayer()">
+
+    <button
+      class="ok"
+      onclick="addPlayer()">
+
+      Add player
+
+    </button>
+
+  </div>
+
+
+  <details style="margin-top:10px">
+
+    <summary
+      style="cursor:pointer;color:#667085;font-size:13px">
+
+      Bulk edit / reorder
+      (comma-separated)
+
+    </summary>
+
+
+    <div
+      class="toolbar"
+      style="margin-top:8px">
+
+      <input
+        id="players"
+        style="flex:1">
+
+      <button
+        onclick="savePlayers()">
+
+        Save list
+
+      </button>
+
+    </div>
+
+  </details>
+
+</div>
+
+
+
+<!-- CALENDAR -->
+
+<div id="calendar"></div>
+
+</div>
+
+
+
+<script type="module">
+
+
+/* =========================================================
+   FIREBASE CONFIG
+========================================================= */
+
+const FIREBASE_CONFIG = {
+
+  apiKey: "AIzaSyBu7ZmfVUKyiOERi68-IYTgL0m_I54zWGw",
+  authDomain: "vollyball-availability.firebaseapp.com",
+  databaseURL: "https://vollyball-availability-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "vollyball-availability",
+  storageBucket: "vollyball-availability.firebasestorage.app",
+  messagingSenderId: "1042853625884",
+  appId: "1:1042853625884:web:c866fc623ee461ca9c1fd9"
+
+};
+
+
+
+/* =========================================================
+   ADMIN PASSWORD
+========================================================= */
+
+const ADMIN_PASSWORD =
+  "changeme123";
+
+
+
+/* =========================================================
+   VARIABLES
+========================================================= */
+
+const configured =
+  !Object.values(FIREBASE_CONFIG)
+    .some(
+      v =>
+        String(v).startsWith("PASTE_")
+    );
+
+
+let db = null;
+
+let databaseRef = null;
+
+let firebaseRef = null;
+
+let firebaseSet = null;
+
+
+let players = [
+  "Anjelo",
+  "Aziz"
+];
+
+
+let votes = {};
+
+
+let blackouts = {};
+
+
+let me =
+  localStorage.getItem(
+    "volley_me"
+  ) || "";
+
+
+let isAdmin =
+  localStorage.getItem(
+    "volley_admin"
+  ) === "1";
+
+
+const statusEl =
+  document.getElementById(
+    "status"
+  );
+
+
+const playerEl =
+  document.getElementById(
+    "player"
+  );
+
+
+const adminBtn =
+  document.getElementById(
+    "adminBtn"
+  );
+
+
+
+/* =========================================================
+   HELPERS
+========================================================= */
+
+function setStatus(text){
+
+  statusEl.textContent =
+    text;
+
+}
+
+
+function todayISO(){
+
+  const d =
+    new Date();
+
+  d.setHours(
+    0,
+    0,
+    0,
+    0
+  );
+
+  return d
+    .toISOString()
+    .slice(0,10);
+
+}
+
+
+function dateAdd(
+  dateString,
+  days
+){
+
+  const d =
+    new Date(
+      dateString +
+      "T00:00:00"
+    );
+
+  d.setDate(
+    d.getDate() +
+    days
+  );
+
+  return d
+    .toISOString()
+    .slice(0,10);
+
+}
+
+
+function dateLabel(
+  dateString
+){
+
+  return new Date(
+    dateString +
+    "T00:00:00"
+  ).toLocaleDateString(
+    undefined,
+    {
+      weekday:"short",
+      month:"short",
+      day:"numeric"
+    }
+  );
+
+}
+
+
+function escapeHtml(text){
+
+  return text.replace(
+    /[&<>"']/g,
+    m => ({
+      "&":"&amp;",
+      "<":"&lt;",
+      ">":"&gt;",
+      '"':"&quot;",
+      "'":"&#039;"
+    }[m])
+  );
+
+}
+
+
+
+/* =========================================================
+   POPULATE
+========================================================= */
+
+function populate(){
+
+  document.documentElement
+    .style.setProperty(
+      "--pcols",
+      players.length
+    );
+
+
+  document.getElementById(
+    "subtitle"
+  ).textContent =
+    `🏐 Plan the next volleyball session • ` +
+    `${players.length} player` +
+    `${players.length === 1 ? "" : "s"} • Live votes`;
+
+
+  playerEl.innerHTML =
+    '<option value="">Select your name</option>' +
+
+    players
+      .map(
+        p =>
+          `<option value="${escapeHtml(p)}">
+            ${escapeHtml(p)}
+          </option>`
+      )
+      .join("");
+
+
+  if(
+    me &&
+    players.includes(me)
+  ){
+
+    playerEl.value =
+      me;
+
+  }
+
+
+  document.getElementById(
+    "players"
+  ).value =
+    players.join(", ");
+
+
+  renderPlist();
+
+  lockNameUI();
+
+
+  adminBtn.textContent =
+    isAdmin
+      ? "Admin: on"
+      : "Admin";
+
+
+  document.getElementById(
+    "manage"
+  ).style.display =
+    isAdmin
+      ? "block"
+      : "none";
+
+}
+
+
+
+function renderPlist(){
+
+  const el =
+    document.getElementById(
+      "plist"
+    );
+
+
+  el.innerHTML =
+    players
+      .map(
+        p =>
+          `<span class="ptag">
+            ${escapeHtml(p)}
+
+            <button
+              onclick='removePlayer(${JSON.stringify(p)})'>
+
+              ✕
+
+            </button>
+
+          </span>`
+      )
+      .join("");
+
+}
+
+
+
+/* =========================================================
+   ADMIN LOGIN
+========================================================= */
+
+window.adminLogin =
+() => {
+
+  if(isAdmin){
+
+    isAdmin = false;
+
+    localStorage.removeItem(
+      "volley_admin"
+    );
+
+
+    setStatus(
+      "Admin mode off."
+    );
+
+
+    populate();
+
+    render();
+
+    return;
+
+  }
+
+
+  const password =
+    prompt(
+      "Enter admin password:"
+    );
+
+
+  if(password === null)
+    return;
+
+
+  if(
+    password ===
+    ADMIN_PASSWORD
+  ){
+
+    isAdmin = true;
+
+    localStorage.setItem(
+      "volley_admin",
+      "1"
+    );
+
+
+    setStatus(
+      "Admin mode on — you can manage players and blackout dates."
+    );
+
+  }
+  else{
+
+    alert(
+      "Wrong password."
+    );
+
+  }
+
+
+  populate();
+
+  render();
+
+};
+
+
+
+/* =========================================================
+   NAME SELECTION
+========================================================= */
+
+function lockNameUI(){
+
+  const locked =
+    !!me &&
+    players.includes(me);
+
+
+  playerEl.disabled =
+    locked;
+
+
+  document
+    .getElementById(
+      "saveNameBtn"
+    )
+    .classList
+    .toggle(
+      "hidden",
+      locked
+    );
+
+
+  document
+    .getElementById(
+      "changeNameBtn"
+    )
+    .classList
+    .toggle(
+      "hidden",
+      !locked
+    );
+
+}
+
+
+
+window.savePlayer =
+() => {
+
+  const chosen =
+    playerEl.value;
+
+
+  if(!chosen){
+
+    alert(
+      "Select your name first."
+    );
+
+    return;
+
+  }
+
+
+  me = chosen;
+
+
+  localStorage.setItem(
+    "volley_me",
+    me
+  );
+
+
+  setStatus(
+    `You are voting as ${me}.`
+  );
+
+
+  lockNameUI();
+
+  render();
+
+};
+
+
+
+window.changeName =
+() => {
+
+  if(
+    !confirm(
+      `Currently locked as ${me} on this device. Change to a different name?`
+    )
+  ){
+
+    return;
+
+  }
+
+
+  me = "";
+
+
+  localStorage.removeItem(
+    "volley_me"
+  );
+
+
+  playerEl.value =
+    "";
+
+
+  setStatus(
+    "Select your name to vote."
+  );
+
+
+  lockNameUI();
+
+  render();
+
+};
+
+
+
+/* =========================================================
+   ADD PLAYER
+========================================================= */
+
+window.addPlayer =
+async () => {
+
+  if(!isAdmin){
+
+    alert(
+      "Admin only."
+    );
+
+    return;
+
+  }
+
+
+  const input =
+    document.getElementById(
+      "newplayer"
+    );
+
+
+  const name =
+    input.value.trim();
+
+
+  if(!name)
+    return;
+
+
+  if(
+    players.includes(name)
+  ){
+
+    alert(
+      "That name is already in the list."
+    );
+
+    return;
+
+  }
+
+
+  players = [
+    ...players,
+    name
+  ];
+
+
+  input.value =
+    "";
+
+
+  populate();
+
+  render();
+
+
+  if(db){
+
+    try{
+
+      await firebaseSet(
+        firebaseRef(
+          db,
+          "volleyball/players"
+        ),
+        players
+      );
+
+    }
+    catch(err){
+
+      alert(
+        "Didn't save — Firebase error:\n" +
+        (err?.message || err)
+      );
+
+      console.error(err);
+
+    }
+
+  }
+
+
+  setStatus(
+    `Added ${name}.`
+  );
+
+};
+
+
+
+/* =========================================================
+   REMOVE PLAYER
+========================================================= */
+
+window.removePlayer =
+async (name) => {
+
+  if(!isAdmin){
+
+    alert(
+      "Admin only."
+    );
+
+    return;
+
+  }
+
+
+  if(
+    !confirm(
+      `Remove ${name} from the player list?`
+    )
+  ){
+
+    return;
+
+  }
+
+
+  players =
+    players.filter(
+      p =>
+        p !== name
+    );
+
+
+  populate();
+
+  render();
+
+
+  if(db){
+
+    try{
+
+      await firebaseSet(
+        firebaseRef(
+          db,
+          "volleyball/players"
+        ),
+        players
+      );
+
+    }
+    catch(err){
+
+      alert(
+        "Didn't save — Firebase error:\n" +
+        (err?.message || err)
+      );
+
+      console.error(err);
+
+    }
+
+  }
+
+
+  setStatus(
+    `Removed ${name}.`
+  );
+
+};
+
+
+
+/* =========================================================
+   SAVE PLAYER LIST
+========================================================= */
+
+window.savePlayers =
+async () => {
+
+  if(!isAdmin){
+
+    alert(
+      "Admin only."
+    );
+
+    return;
+
+  }
+
+
+  const list =
+    [
+      ...new Set(
+        document
+          .getElementById(
+            "players"
+          )
+          .value
+          .split(",")
+          .map(
+            x => x.trim()
+          )
+          .filter(Boolean)
+      )
+    ];
+
+
+  if(list.length < 1){
+
+    alert(
+      "Please enter at least one player name."
+    );
+
+    return;
+
+  }
+
+
+  players =
+    list;
+
+
+  populate();
+
+  render();
+
+
+  if(db){
+
+    try{
+
+      await firebaseSet(
+        firebaseRef(
+          db,
+          "volleyball/players"
+        ),
+        players
+      );
+
+    }
+    catch(err){
+
+      alert(
+        "Didn't save — Firebase error:\n" +
+        (err?.message || err)
+      );
+
+      console.error(err);
+
+      return;
+
+    }
+
+  }
+
+
+  setStatus(
+    "Player list saved."
+  );
+
+};
+
+
+
+/* =========================================================
+   BLACKOUT / OPEN DATE
+========================================================= */
+
+window.toggleBlackout =
+async (date) => {
+
+  if(!isAdmin){
+
+    alert(
+      "Admin only."
+    );
+
+    return;
+
+  }
+
+
+  const currentlyBlocked =
+    blackouts?.[date] === true;
+
+
+  const action =
+    currentlyBlocked
+      ? "open"
+      : "black out";
+
+
+  if(
+    !confirm(
+      `Do you want to ${action} ${dateLabel(date)}?`
+    )
+  ){
+
+    return;
+
+  }
+
+
+  if(currentlyBlocked){
+
+    delete blackouts[date];
+
+  }
+  else{
+
+    blackouts[date] =
+      true;
+
+  }
+
+
+  render();
+
+
+  if(db){
+
+    try{
+
+      await firebaseSet(
+        firebaseRef(
+          db,
+          "volleyball/blackouts"
+        ),
+        blackouts
+      );
+
+
+      setStatus(
+        currentlyBlocked
+          ? `${dateLabel(date)} is open again.`
+          : `${dateLabel(date)} has been blacked out.`
+      );
+
+    }
+    catch(err){
+
+      alert(
+        "Couldn't save blackout date — Firebase error:\n" +
+        (err?.message || err)
+      );
+
+      console.error(err);
+
+    }
+
+  }
+
+};
+
+
+
+/* =========================================================
+   COPY LINK
+========================================================= */
+
+window.copyLink =
+async () => {
+
+  try{
+
+    await navigator
+      .clipboard
+      .writeText(
+        location.href
+      );
+
+
+    setStatus(
+      "Link copied. Send it to your friends."
+    );
+
+  }
+  catch(err){
+
+    alert(
+      "Couldn't copy the link."
+    );
+
+  }
+
+};
+
+
+
+/* =========================================================
+   VOTING
+========================================================= */
+
+window.vote =
+async (
+  date,
+  player,
+  current
+) => {
+
+  /* Must select a name */
+
+  if(!me){
+
+    alert(
+      "Select your name first."
+    );
+
+    return;
+
+  }
+
+
+  /* Past dates cannot be voted on */
+
+  if(
+    date < todayISO()
+  ){
+
+    alert(
+      "Voting for past dates is closed."
+    );
+
+    return;
+
+  }
+
+
+  /* Blacked-out dates cannot be voted on */
+
+  if(
+    blackouts?.[date] === true
+  ){
+
+    alert(
+      `${dateLabel(date)} is blacked out by the admin.`
+    );
+
+    return;
+
+  }
+
+
+  /* Players can only vote for themselves */
+
+  if(player !== me){
+
+    alert(
+      `You can only vote for yourself (${me}).`
+    );
+
+    return;
+
+  }
+
+
+  if(!db){
+
+    alert(
+      "Firebase is not connected."
+    );
+
+    return;
+
+  }
+
+
+  /*
+    Toggle:
+
+    Vote / Unavailable → Available
+    Available → Unavailable
+  */
+
+  const next =
+    current === "yes"
+      ? "no"
+      : "yes";
+
+
+  try{
+
+    await firebaseSet(
+      firebaseRef(
+        db,
+        `volleyball/votes/${date}/${player}`
+      ),
+      next
+    );
+
+
+  }
+  catch(err){
+
+    alert(
+      "Vote didn't save — Firebase error:\n" +
+      (err?.message || err)
+    );
+
+
+    console.error(
+      "Firebase write failed:",
+      err
+    );
+
+  }
+
+};
+
+
+
+/* =========================================================
+   RENDER CALENDAR
+========================================================= */
+
+function render(){
+
+  const root =
+    document.getElementById(
+      "calendar"
+    );
+
+
+  root.innerHTML =
+    "";
+
+
+  const today =
+    todayISO();
+
+
+  /*
+    EXACTLY 7 DAYS:
+
+    -3
+    -2
+    -1
+     0 TODAY
+    +1
+    +2
+    +3
+  */
+
+  const dates = [];
+
+
+  for(
+    let i = -3;
+    i <= 3;
+    i++
+  ){
+
+    dates.push(
+      dateAdd(
+        today,
+        i
+      )
+    );
+
+  }
+
+
+  let html = `
+
+    <div class="card">
+
+      <div class="grid">
+
+        <div></div>
+
+        ${
+          players
+            .map(
+              p =>
+                `<div class="head">
+                  ${escapeHtml(p)}
+                </div>`
+            )
+            .join("")
+        }
+
+        <div class="head">
+          Total
+        </div>
+
+      </div>
+
+  `;
+
+
+  dates.forEach(
+    date => {
+
+      const isPast =
+        date < today;
+
+
+      const isBlackout =
+        blackouts?.[date] === true;
+
+
+      /*
+        Create each player's
+        vote button.
+      */
+
+      const cells =
+        players
+          .map(
+            player => {
+
+              const voteValue =
+                votes?.[date]?.[player]
+                || "";
+
+
+              /* -------------------------
+                 PAST DATE
+              ------------------------- */
+
+              if(isPast){
+
+                let text =
+                  "Closed";
+
+
+                if(
+                  voteValue === "yes"
+                ){
+
+                  text =
+                    "Available";
+
+                }
+                else if(
+                  voteValue === "no"
+                ){
+
+                  text =
+                    "Unavailable";
+
+                }
+
+
+                const pastClass =
+                  voteValue === "yes"
+                    ? "yes"
+                    : voteValue === "no"
+                      ? "no"
+                      : "unset";
+
+
+                return `
+
+                  <div class="cell">
+
+                    <button
+                      class="vote ${pastClass}"
+                      disabled>
+
+                      ${text}
+
+                    </button>
+
+                  </div>
+
+                `;
+
+              }
+
+
+              /* -------------------------
+                 BLACKED OUT
+              ------------------------- */
+
+              if(isBlackout){
+
+                return `
+
+                  <div class="cell">
+
+                    <button
+                      class="vote unset"
+                      disabled>
+
+                      Closed
+
+                    </button>
+
+                  </div>
+
+                `;
+
+              }
+
+
+              /* -------------------------
+                 ACTIVE VOTING
+              ------------------------- */
+
+              const cls =
+                voteValue === "yes"
+                  ? "yes"
+                  : voteValue === "no"
+                    ? "no"
+                    : "unset";
+
+
+              const text =
+                voteValue === "yes"
+                  ? "Available"
+                  : voteValue === "no"
+                    ? "Unavailable"
+                    : "Vote";
+
+
+              return `
+
+                <div class="cell">
+
+                  <button
+                    class="vote ${cls}"
+                    onclick='vote(
+                      "${date}",
+                      ${JSON.stringify(player)},
+                      "${voteValue}"
+                    )'>
+
+                    ${text}
+
+                  </button>
+
+                </div>
+
+              `;
+
+            }
+          )
+          .join("");
+
+
+      /*
+        Count available players.
+      */
+
+      const total =
+        isBlackout
+          ? "-"
+          : players.filter(
+              p =>
+                votes?.[date]?.[p]
+                === "yes"
+            ).length;
+
+
+      /* Admin controls */
+
+      let adminControl =
+        "";
+
+
+      if(isAdmin){
+
+        if(isBlackout){
+
+          adminControl = `
+
+            <button
+              class="open-btn"
+              onclick='toggleBlackout("${date}")'>
+
+              Open
+
+            </button>
+
+          `;
+
+        }
+        else{
+
+          adminControl = `
+
+            <button
+              class="blackout-btn"
+              onclick='toggleBlackout("${date}")'>
+
+              Black out
+
+            </button>
+
+          `;
+
+        }
+
+      }
+
+
+      let dateClass =
+        "";
+
+
+      if(isPast){
+
+        dateClass =
+          "past";
+
+      }
+      else if(isBlackout){
+
+        dateClass =
+          "blackout";
+
+      }
+
+
+      html += `
+
+        <div
+          class="grid day ${dateClass}">
+
+          <div class="date">
+
+            ${dateLabel(date)}
+
+            ${
+              date === today
+                ? `
+                  <small>
+                    Today
+                  </small>
+                `
+                : ""
+            }
+
+
+            ${
+              isPast
+                ? `
+                  <span class="past-label">
+                    Voting closed
+                  </span>
+                `
+                : ""
+            }
+
+
+            ${
+              isBlackout
+                ? `
+                  <span class="blackout-label">
+                    BLACKED OUT
+                  </span>
+                `
+                : ""
+            }
+
+          </div>
+
+
+          ${cells}
+
+
+          <div class="count">
+
+            ${total}
+
+            ${
+              isAdmin
+                ? `
+                  <div
+                    style="margin-top:4px">
+
+                    ${adminControl}
+
+                  </div>
+                `
+                : ""
+            }
+
+          </div>
+
+        </div>
+
+      `;
+
+    }
+  );
+
+
+  html += `
+    </div>
+  `;
+
+
+  root.innerHTML =
+    html;
+
+}
+
+
+
+/* =========================================================
+   FIREBASE INITIALIZATION
+========================================================= */
+
+async function init(){
+
+  populate();
+
+  render();
+
+
+  if(!configured){
+
+    setStatus(
+      "Firebase is not configured. Add your Firebase config to enable shared live voting."
+    );
+
+    return;
+
+  }
+
+
+  try{
+
+    const {
+      initializeApp
+    } =
+      await import(
+        "https://www.gstatic.com/firebasejs/12.17.0/firebase-app.js"
+      );
+
+
+    const {
+      getDatabase,
+      ref,
+      onValue,
+      set
+    } =
+      await import(
+        "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js"
+      );
+
+
+    /*
+      Save Firebase functions globally
+      so the other functions can use them.
+    */
+
+    firebaseRef =
+      ref;
+
+    firebaseSet =
+      set;
+
+
+    const app =
+      initializeApp(
+        FIREBASE_CONFIG
+      );
+
+
+    db =
+      getDatabase(app);
+
+
+    /*
+      Main database reference.
+    */
+
+    databaseRef =
+      ref(
+        db,
+        "volleyball"
+      );
+
+
+    /*
+      Listen for live changes.
+    */
+
+    onValue(
+      databaseRef,
+
+      snapshot => {
+
+        const data =
+          snapshot.val()
+          || {};
+
+
+        if(
+          Array.isArray(
+            data.players
+          ) &&
+          data.players.length > 0
+        ){
+
+          players =
+            data.players;
+
+        }
+
+
+        votes =
+          data.votes
+          || {};
+
+
+        blackouts =
+          data.blackouts
+          || {};
+
+
+        populate();
+
+        render();
+
+
+        setStatus(
+          me
+            ? `Live ✓ Voting as ${me}.`
+            : "Live ✓ Select your name to vote."
+        );
+
+      },
+
+
+      error => {
+
+        setStatus(
+          "Connected, but couldn't read data — check your Firebase security rules."
+        );
+
+
+        console.error(
+          "Firebase read failed:",
+          error
+        );
+
+      }
+    );
+
+
+  }
+  catch(error){
+
+    setStatus(
+      "Couldn't connect to Firebase — check your config values."
+    );
+
+
+    console.error(
+      "Firebase initialization failed:",
+      error
+    );
+
+
+    db =
+      null;
+
+  }
+
+}
+
+
+init();
+
+</script>
+
+</body>
+</html>
