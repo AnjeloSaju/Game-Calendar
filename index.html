@@ -92,7 +92,6 @@
       font-size: 13px;
     }
 
-    /* Fixed Calendar Scroll & Grid Constraints */
     .calendar-card {
       padding: 12px;
       overflow: hidden;
@@ -261,11 +260,11 @@
         <select id="player">
           <option value="">Select your name</option>
         </select>
-        <button id="saveNameBtn" onclick="savePlayer()">Save</button>
-        <button id="changeNameBtn" class="copy hidden" onclick="changeName()">Not you? Change</button>
-        <button id="adminBtn" class="copy" onclick="adminLogin()">Admin</button>
+        <button id="saveNameBtn">Save</button>
+        <button id="changeNameBtn" class="copy hidden">Not you? Change</button>
+        <button id="adminBtn" class="copy">Admin</button>
       </div>
-      <div id="status" class="status">Connecting…</div>
+      <div id="status" class="status">Initializing…</div>
     </div>
 
     <div class="card" id="manage" style="display:none">
@@ -273,19 +272,23 @@
         <b>Manage players</b>
         <span class="admin-badge">Admin mode</span>
       </div>
-      <p class="muted" style="font-size:12px; margin: 6px 0;">Add, remove or reorder players. You can also black out dates.</p>
+      <p class="muted" style="font-size:12px; margin: 6px 0;">Add, remove or reorder players. You can also clear name claims.</p>
       <div class="plist" id="plist"></div>
 
       <div class="toolbar">
-        <input id="newplayer" placeholder="New player name" style="flex:1" onkeydown="if(event.key==='Enter')addPlayer()">
-        <button class="ok" onclick="addPlayer()">Add player</button>
+        <input id="newplayer" placeholder="New player name" style="flex:1">
+        <button class="ok" id="addPlayerBtn">Add player</button>
+      </div>
+
+      <div class="toolbar" style="margin-top:10px">
+        <button class="danger" id="resetClaimsBtn">Reset All Claimed Names</button>
       </div>
 
       <details style="margin-top:10px">
         <summary style="cursor:pointer;color:#667085;font-size:13px">Bulk edit / reorder</summary>
         <div class="toolbar" style="margin-top:8px">
           <input id="players" style="flex:1">
-          <button onclick="savePlayers()">Save list</button>
+          <button id="savePlayersBtn">Save list</button>
         </div>
       </details>
     </div>
@@ -294,6 +297,9 @@
   </div>
 
   <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import { getDatabase, ref, onValue, set, remove } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
     const FIREBASE_CONFIG = {
       apiKey: "AIzaSyBu7ZmfVUKyiOERi68-IYTgL0m_I54zWGw",
       authDomain: "vollyball-availability.firebaseapp.com",
@@ -307,13 +313,18 @@
     const ADMIN_PASSWORD = "changeme123";
 
     let db = null;
-    let firebaseRef = null;
-    let firebaseSet = null;
-
     let players = ["Anjelo", "Aziz"];
     let votes = {};
     let blackouts = {};
+    let claims = {}; 
     let me = localStorage.getItem("volley_me") || "";
+    let deviceId = localStorage.getItem("volley_device_id");
+
+    if (!deviceId) {
+      deviceId = "dev_" + Math.random().toString(36).substring(2, 10);
+      localStorage.setItem("volley_device_id", deviceId);
+    }
+
     let isAdmin = localStorage.getItem("volley_admin") === "1";
 
     const playerEl = document.getElementById("player");
@@ -324,7 +335,6 @@
       statusEl.textContent = text;
     }
 
-    /* Fixed Local Date Math Logic */
     function getTodayLocal() {
       const d = new Date();
       d.setHours(0, 0, 0, 0);
@@ -370,8 +380,16 @@
       document.getElementById("subtitle").textContent =
         `🏐 Plan the next Volleyball match • ${players.length} player${players.length === 1 ? "" : "s"} • Live votes`;
 
+      // Filter options so taken names don't show up for other users
+      const availablePlayers = players.filter(p => {
+        const key = sanitizeKey(p);
+        const claimedBy = claims[key];
+        // Keep if not claimed, OR if claimed by THIS device, OR if currently selected
+        return !claimedBy || claimedBy === deviceId || p === me;
+      });
+
       playerEl.innerHTML = '<option value="">Select your name</option>' +
-        players.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("");
+        availablePlayers.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("");
 
       if (me && players.includes(me)) {
         playerEl.value = me;
@@ -387,15 +405,21 @@
 
     function renderPlist() {
       const el = document.getElementById("plist");
-      el.innerHTML = players.map(p =>
-        `<span class="ptag">
-          ${escapeHtml(p)}
-          <button onclick='removePlayer(${JSON.stringify(p)})'>✕</button>
-        </span>`
-      ).join("");
+      el.innerHTML = players.map(p => {
+        const key = sanitizeKey(p);
+        const isClaimed = !!claims[key];
+        return `<span class="ptag">
+          ${escapeHtml(p)} ${isClaimed ? '🔒' : ''}
+          <button data-remove="${escapeHtml(p)}">✕</button>
+        </span>`;
+      }).join("");
+
+      el.querySelectorAll('button[data-remove]').forEach(btn => {
+        btn.onclick = () => removePlayer(btn.getAttribute('data-remove'));
+      });
     }
 
-    window.adminLogin = () => {
+    function adminLogin() {
       if (isAdmin) {
         isAdmin = false;
         localStorage.removeItem("volley_admin");
@@ -418,7 +442,7 @@
 
       populate();
       render();
-    };
+    }
 
     function lockNameUI() {
       const locked = !!me && players.includes(me);
@@ -427,30 +451,60 @@
       document.getElementById("changeNameBtn").classList.toggle("hidden", !locked);
     }
 
-    window.savePlayer = () => {
+    async function savePlayer() {
       const chosen = playerEl.value;
       if (!chosen) {
         alert("Please select your name.");
         return;
       }
+
+      const safeKey = sanitizeKey(chosen);
+      if (claims[safeKey] && claims[safeKey] !== deviceId) {
+        alert("Someone else has already selected this name!");
+        populate();
+        return;
+      }
+
       me = chosen;
       localStorage.setItem("volley_me", me);
+
+      if (db) {
+        try {
+          await set(ref(db, `volleyball/claims/${safeKey}`), deviceId);
+        } catch (err) {
+          console.error(err);
+        }
+      }
+
       setStatus(`Voting as ${me}.`);
       lockNameUI();
       render();
-    };
+    }
 
-    window.changeName = () => {
+    async function changeName() {
       if (!confirm(`Change your selected name from ${me}?`)) return;
+
+      const oldName = me;
       me = "";
       localStorage.removeItem("volley_me");
+
+      if (db && oldName) {
+        try {
+          const safeKey = sanitizeKey(oldName);
+          await remove(ref(db, `volleyball/claims/${safeKey}`));
+        } catch (err) {
+          console.error(err);
+        }
+      }
+
       playerEl.value = "";
       setStatus("Select your name.");
       lockNameUI();
+      populate();
       render();
-    };
+    }
 
-    window.addPlayer = async () => {
+    async function addPlayer() {
       if (!isAdmin) return alert("Admin only.");
       const input = document.getElementById("newplayer");
       const name = input.value.trim();
@@ -464,14 +518,14 @@
 
       if (db) {
         try {
-          await firebaseSet(firebaseRef(db, "volleyball/players"), players);
+          await set(ref(db, "volleyball/players"), players);
         } catch (err) {
           setStatus("Couldn't save player list.");
         }
       }
-    };
+    }
 
-    window.removePlayer = async name => {
+    async function removePlayer(name) {
       if (!isAdmin) return alert("Admin only.");
       if (!confirm(`Remove ${name}?`)) return;
 
@@ -481,14 +535,15 @@
 
       if (db) {
         try {
-          await firebaseSet(firebaseRef(db, "volleyball/players"), players);
+          await set(ref(db, "volleyball/players"), players);
+          await remove(ref(db, `volleyball/claims/${sanitizeKey(name)}`));
         } catch (err) {
           setStatus("Couldn't save player list.");
         }
       }
-    };
+    }
 
-    window.savePlayers = async () => {
+    async function savePlayers() {
       if (!isAdmin) return alert("Admin only.");
       const list = [...new Set(
         document.getElementById("players").value.split(",").map(x => x.trim()).filter(Boolean)
@@ -502,14 +557,30 @@
 
       if (db) {
         try {
-          await firebaseSet(firebaseRef(db, "volleyball/players"), players);
+          await set(ref(db, "volleyball/players"), players);
         } catch (err) {
           setStatus("Couldn't save player list.");
         }
       }
-    };
+    }
 
-    window.toggleBlackout = async date => {
+    async function resetClaims() {
+      if (!isAdmin) return alert("Admin only.");
+      if (!confirm("Are you sure you want to clear all taken names?")) return;
+
+      claims = {};
+      if (db) {
+        try {
+          await remove(ref(db, "volleyball/claims"));
+          setStatus("All name claims cleared.");
+        } catch (err) {
+          setStatus("Failed to clear claims.");
+        }
+      }
+      populate();
+    }
+
+    async function toggleBlackout(date) {
       if (!isAdmin) return alert("Admin only.");
       const blocked = blackouts?.[date] === true;
       const action = blocked ? "Open" : "Black out";
@@ -526,14 +597,14 @@
 
       if (db) {
         try {
-          await firebaseSet(firebaseRef(db, "volleyball/blackouts"), blackouts);
+          await set(ref(db, "volleyball/blackouts"), blackouts);
         } catch (err) {
           setStatus("Couldn't save date change.");
         }
       }
-    };
+    }
 
-    window.vote = async (date, player, current) => {
+    async function vote(date, player, current) {
       if (!me) return alert("Please select your name first.");
       if (player !== me) return alert(`You can only vote as ${me}.`);
 
@@ -546,17 +617,16 @@
       const safePlayerKey = sanitizeKey(player);
 
       try {
-        await firebaseSet(firebaseRef(db, `volleyball/votes/${date}/${safePlayerKey}`), next);
+        await set(ref(db, `volleyball/votes/${date}/${safePlayerKey}`), next);
       } catch (err) {
         setStatus("Couldn't save vote.");
       }
-    };
+    }
 
     function render() {
       const root = document.getElementById("calendar");
       const today = getTodayLocal();
 
-      /* Generate exact -3 to +3 days relative to local today */
       const dates = [];
       for (let i = -3; i <= 3; i++) {
         dates.push(dateAddLocal(today, i));
@@ -596,7 +666,7 @@
 
           return `
             <div class="cell">
-              <button class="vote ${cls}" onclick='vote("${date}", ${JSON.stringify(player)}, "${voteValue}")'>
+              <button class="vote ${cls}" data-date="${date}" data-player="${escapeHtml(player)}" data-vote="${voteValue}">
                 ${text}
               </button>
             </div>
@@ -611,8 +681,8 @@
         let adminControl = "";
         if (isAdmin) {
           adminControl = isBlackout
-            ? `<button class="open-btn" onclick='toggleBlackout("${date}")'>Open</button>`
-            : `<button class="blackout-btn" onclick='toggleBlackout("${date}")'>Black out</button>`;
+            ? `<button class="open-btn" data-blackout="${date}">Open</button>`
+            : `<button class="blackout-btn" data-blackout="${date}">Black out</button>`;
         }
 
         let dateClass = isPast ? "past" : isBlackout ? "blackout" : "";
@@ -622,7 +692,7 @@
             <div class="date">
               ${dateLabel(date)}
               ${date === today ? `<small>Today</small>` : ""}
-              ${isPast ? `<span class="past-label">Passed</span>` : ""}
+              ${isPast ? `<span class="past-label">Too Late</span>` : ""}
               ${isBlackout ? `<span class="blackout-label">BLACKED OUT</span>` : ""}
             </div>
             ${cells}
@@ -641,51 +711,60 @@
       `;
 
       root.innerHTML = html;
+
+      root.querySelectorAll('button[data-vote]').forEach(btn => {
+        btn.onclick = () => vote(btn.getAttribute('data-date'), btn.getAttribute('data-player'), btn.getAttribute('data-vote'));
+      });
+
+      root.querySelectorAll('button[data-blackout]').forEach(btn => {
+        btn.onclick = () => toggleBlackout(btn.getAttribute('data-blackout'));
+      });
     }
 
-    async function init() {
-      populate();
-      render();
+    document.getElementById("saveNameBtn").onclick = savePlayer;
+    document.getElementById("changeNameBtn").onclick = changeName;
+    document.getElementById("adminBtn").onclick = adminLogin;
+    document.getElementById("addPlayerBtn").onclick = addPlayer;
+    document.getElementById("savePlayersBtn").onclick = savePlayers;
+    document.getElementById("resetClaimsBtn").onclick = resetClaims;
+    document.getElementById("newplayer").onkeydown = (e) => { if (e.key === 'Enter') addPlayer(); };
 
-      try {
-        const { initializeApp } = await import("https://www.gstatic.com/firebasejs/12.17.0/firebase-app.js");
-        const { getDatabase, ref, onValue, set } = await import("https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js");
+    populate();
+    render();
+    setStatus(me ? `Voting as ${me}.` : "Select your name to vote.");
 
-        firebaseRef = ref;
-        firebaseSet = set;
+    try {
+      const app = initializeApp(FIREBASE_CONFIG);
+      db = getDatabase(app);
 
-        const app = initializeApp(FIREBASE_CONFIG);
-        db = getDatabase(app);
+      onValue(ref(db, "volleyball"), snapshot => {
+        const data = snapshot.val() || {};
 
-        onValue(ref(db, "volleyball"), snapshot => {
-          const data = snapshot.val() || {};
+        if (Array.isArray(data.players) && data.players.length) {
+          players = data.players;
+        }
 
-          if (Array.isArray(data.players) && data.players.length) {
-            players = data.players;
-          }
+        votes = data.votes || {};
+        blackouts = data.blackouts || {};
+        claims = data.claims || {};
 
-          votes = data.votes || {};
-          blackouts = data.blackouts || {};
+        if (me && claims[sanitizeKey(me)] && claims[sanitizeKey(me)] !== deviceId) {
+          me = "";
+          localStorage.removeItem("volley_me");
+          alert("Your selected name was claimed on another device.");
+        }
 
-          if (me && !players.includes(me)) {
-            me = "";
-            localStorage.removeItem("volley_me");
-          }
-
-          populate();
-          render();
-          setStatus(me ? `Voting as ${me}.` : "Select your name to vote.");
-        }, () => {
-          setStatus("Unable to sync right now.");
-        });
-
-      } catch (error) {
-        setStatus("Unable to connect right now.");
-        db = null;
-      }
+        populate();
+        render();
+        setStatus(me ? `Voting as ${me}.` : "Select your name to vote.");
+      }, (err) => {
+        console.error(err);
+        setStatus("Realtime sync issue, but local selection works.");
+      });
+    } catch (err) {
+      console.error(err);
+      setStatus("Firebase connection failed.");
     }
-
-    init();
   </script>
 </body>
 
